@@ -104,8 +104,24 @@ async function codegen_kind_constants_async()[defaults]: Awaitable<void> {
 
   foreach ($syntaxes as $owner => $members) {
     foreach ($members as $member) {
-      // Shape expressions and specifiers share the same parser field.
-      // Keep MEMBER_SHAPE_SPLAT_ELLIPSIS on the original specifier.
+      // ShapeSplatSpecifier and ShapeSplatExpression both have a member
+      // named shape_splat_ellipsis. HHVM previously used distinct member
+      // names even across different structs.
+      //
+      // {
+      //   "kind": "shape_splat_specifier",
+      //   "shape_splat_ellipsis": "...",
+      //   "shape_splat_type": "T"
+      // }
+      // {
+      //   "kind": "shape_splat_expression",
+      //   "shape_splat_ellipsis": "...",
+      //   "shape_splat_expression": "$s"
+      // }
+      //
+      // To keep MEMBER_SHAPE_SPLAT_ELLIPSIS bound to the specifier, emit
+      // MEMBER_SHAPE_SPLAT_EXPRESSION_ELLIPSIS for shape_splat_ellipsis
+      // on ShapeSplatExpression.
       $name = $owner === 'shape_splat_expression' &&
         $member === 'shape_splat_ellipsis'
         ? 'shape_splat_expression_ellipsis'
