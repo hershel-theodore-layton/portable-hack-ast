@@ -14,7 +14,9 @@ async function codegen_kind_constants_async()[defaults]: Awaitable<void> {
   $argv = \HH\global_get('argv') as vec<_> |> Vec\map($$, $x ==> $x as string);
   $commits = Vec\slice($argv, 1);
 
-  list($syntaxes, $tokens) = await mixin_hhvm_next_commits_async($commits);
+  invariant(!C\is_empty($commits), 'Provide at least one HHVM commit.');
+  list($syntaxes, $tokens, $trivia) =
+    await mixin_hhvm_next_commits_async($commits);
 
   $sort = $things ==> Dict\sort_by_key(
     $things,
@@ -73,6 +75,17 @@ async function codegen_kind_constants_async()[defaults]: Awaitable<void> {
     );
   }
 
+  $kind_constants .= "\n";
+  foreach (Keyset\sort($trivia) as $kind) {
+    // Preserve the original public name for fall-through comments.
+    $name = $kind === 'fall_through' ? 'fall_through_comment' : $kind;
+    $kind_constants .= Str\format(
+      "const TriviumKind KIND_%s = %s;\n",
+      Str\uppercase($name),
+      var_export_pure($kind) as string,
+    );
+  }
+
   $kind_constants .= "// #endregion\n";
 
   $kind_file = File\open_read_write(__DIR__.'/../src/Kind.hack');
@@ -87,20 +100,28 @@ async function codegen_kind_constants_async()[defaults]: Awaitable<void> {
     await $kind_file->writeAllAsync($kind_functions.$kind_constants);
   }
 
-  $member_to_owner = dict[];
+  $members_by_name = dict[];
 
   foreach ($syntaxes as $owner => $members) {
     foreach ($members as $member) {
-      $member_to_owner[$member] = $owner;
+      // Shape expressions and specifiers share the same parser field.
+      // Keep MEMBER_SHAPE_SPLAT_ELLIPSIS on the original specifier.
+      $name = $owner === 'shape_splat_expression' &&
+        $member === 'shape_splat_ellipsis'
+        ? 'shape_splat_expression_ellipsis'
+        : $member;
+      $members_by_name[$name] = tuple($owner, $member);
     }
   }
 
   $member_constants = GENERATED.$calling_card;
 
-  foreach (Dict\sort_by_key($member_to_owner) as $member => $owner) {
+  foreach (
+    Dict\sort_by_key($members_by_name) as $name => list($owner, $member)
+  ) {
     $member_constants .= Str\format(
       "const Member MEMBER_%s = tuple(%s, %s);\n",
-      Str\uppercase($member),
+      Str\uppercase($name),
       $syntax_kind_to_const[$owner],
       var_export_pure($member) as string,
     );

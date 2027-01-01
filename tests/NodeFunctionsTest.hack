@@ -797,6 +797,41 @@ async function node_functions_test_async(
         expect(Pha\node_get_code_compressed($script, $node))->toEqual($expected);
       },
     )
+    ->test('test_ignore_trivia', ()[] ==> {
+      list($script, $_) = Pha\parse(
+        '/* HH_IGNORE[1234] */ function f(): void {}',
+        Pha\create_context(),
+      );
+      $ignore = Pha\create_trivium_kind_index($script)
+        |> Pha\index_get_nodes_by_kind($$, Pha\KIND_IGNORE)
+        |> C\onlyx($$);
+      expect(Pha\node_get_code($script, $ignore))
+        ->toEqual('/* HH_IGNORE[1234] */');
+    })
+    ->testWith2Params(
+      'test_shape_splat_members',
+      ()[] ==> vec[
+        tuple(Pha\MEMBER_SHAPE_SPLAT_ELLIPSIS, '...'),
+        tuple(Pha\MEMBER_SHAPE_SPLAT_TYPE, 'T'),
+        tuple(Pha\MEMBER_SHAPE_SPLAT_EXPRESSION_ELLIPSIS, '...'),
+        tuple(Pha\MEMBER_SHAPE_SPLAT_EXPRESSION, '$s'),
+      ],
+      (Pha\Member $member, string $expected)[] ==> {
+        if (version_compare(HHVM_VERSION, '26.12.07', '<')) {
+          return;
+        }
+        list($script, $_) = Pha\parse(
+          'type S = shape(...T); function f(): void { shape(...$s); }',
+          Pha\create_context(),
+        );
+        $kind = Pha\member_get_syntax_kind($member);
+        $syntax = Pha\create_syntax_kind_index($script)
+          |> Pha\index_get_nodes_by_kind($$, $kind)
+          |> C\onlyx($$);
+        $node = Pha\syntax_member($script, $syntax, $member);
+        expect(Pha\node_get_code_compressed($script, $node))->toEqual($expected);
+      },
+    )
     ->test('test_create_member_accessor_unknown_node', ()[] ==> {
       $math = $fixtures->math;
       $script = $math->script;
